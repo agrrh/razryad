@@ -54,8 +54,8 @@ describe('раздел «Думать»: проекты и шаги', () => {
     renderApp();
     expect(screen.getByRole('heading', { name: 'Проект А' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Проект Б' })).toBeTruthy();
-    expect(screen.getByText('Шаг А1')).toBeTruthy();
-    expect(screen.getByText('Шаг Б1')).toBeTruthy();
+    expect(projectCard('Проект А').textContent).toContain('Шаг А1');
+    expect(projectCard('Проект Б').textContent).toContain('Шаг Б1');
   });
 
   it('изменяет порядок проектов кнопками вверх/вниз', async () => {
@@ -65,7 +65,8 @@ describe('раздел «Думать»: проекты и шаги', () => {
     await createProject(user, 'Второй');
 
     const order = () =>
-      screen.getAllByRole('heading', { level: 3, name: /^(?!Проекты$)/ }).map((element) => element.textContent);
+      screen
+        .getAllByRole('heading', { level: 3, name: /^(?!Проекты$|Завтра)/ }).map((element) => element.textContent);
     expect(order()).toEqual(['Первый', 'Второй']);
 
     await user.click(screen.getByLabelText('Опустить проект «Первый»'));

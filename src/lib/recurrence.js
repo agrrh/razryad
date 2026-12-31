@@ -126,3 +126,8 @@ function pluralDays(n) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'дня';
   return 'дней';
 }
+
+// Все запланированные дни шаблона в диапазоне fromDate..toDate (YYYY-MM-DD строки).
+export function scheduledDates(params, fromDate, toDate) {
+  return scheduledDatesBetween(params, new Date(`${fromDate}T00:00:00`), new Date(`${toDate}T00:00:00`));
+}
