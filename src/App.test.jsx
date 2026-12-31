@@ -52,5 +52,6 @@ describe('App', () => {
   it('пустые состояния вместо падений', () => {
     renderApp('/dumat');
     expect(screen.getByText(/столпов пока нет/i)).toBeTruthy();
+    expect(screen.getByText(/проектов пока нет/i)).toBeTruthy();
   });
 });

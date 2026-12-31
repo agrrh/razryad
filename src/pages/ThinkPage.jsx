@@ -1,10 +1,23 @@
 import { useState } from 'react';
 import { loadState, saveState } from '../lib/storage.js';
-import { createPillar, createTemplate, validateTemplate } from '../lib/pillars.js';
+import { createPillar, createTemplate, isTemplateOverdue } from '../lib/pillars.js';
 import { describeRecurrence } from '../lib/recurrence.js';
-import { isTemplateOverdue } from '../lib/pillars.js';
 import PillarForm from '../components/PillarForm.jsx';
 import TemplateForm from '../components/TemplateForm.jsx';
+import ProjectsSection from '../components/ProjectsSection.jsx';
+import * as projectsLib from '../lib/projects.js';
+
+const projectActions = [
+  'addProject',
+  'renameProject',
+  'removeProject',
+  'moveProject',
+  'addStep',
+  'updateStep',
+  'removeStep',
+  'moveStep',
+  'setStepStatus'
+];
 
 export default function ThinkPage() {
   const [pillars, setPillars] = useState(() => loadState().pillars ?? []);
@@ -67,6 +80,20 @@ export default function ThinkPage() {
       )
     );
   }
+
+  const [projects, setProjects] = useState(() => loadState().projects ?? []);
+
+  const apply = (fn) => {
+    setProjects((current) => {
+      const next = fn(current);
+      saveState({ ...loadState(), projects: next });
+      return next;
+    });
+  };
+
+  const actions = Object.fromEntries(
+    projectActions.map((name) => [name, (...args) => apply((current) => projectsLib[name](current, ...args))])
+  );
 
   return (
     <section className="page" aria-label="Думать">
@@ -235,6 +262,7 @@ export default function ThinkPage() {
           Новый столп
         </button>
       )}
+      <ProjectsSection projects={projects} actions={actions} onCreateProject={(title) => apply((current) => projectsLib.addProject(current, title))} />
     </section>
   );
 }
