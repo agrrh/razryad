@@ -9,7 +9,7 @@ describe('storage', () => {
   });
 
   it('сохраняет и читает состояние', () => {
-    const state = { schemaVersion: SCHEMA_VERSION, dailyBudget: 10 };
+    const state = { ...defaultState(), dailyBudget: 10 };
     saveState(state);
     expect(loadState()).toEqual(state);
   });

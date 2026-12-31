@@ -1,9 +1,10 @@
 const STORAGE_KEY = 'razryad:state';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export const defaultState = () => ({
   schemaVersion: SCHEMA_VERSION,
-  dailyBudget: 12
+  dailyBudget: 12,
+  projects: []
 });
 
 export function loadState() {
@@ -12,7 +13,7 @@ export function loadState() {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
     if (parsed?.schemaVersion !== SCHEMA_VERSION) return defaultState();
-    return parsed;
+    return { ...defaultState(), ...parsed, projects: parsed.projects ?? [] };
   } catch {
     return defaultState();
   }
