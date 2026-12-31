@@ -96,14 +96,13 @@ export function lastOccurrence(params, today = new Date()) {
   return last;
 }
 
-// Просрочка: последний запланированный день, который не наступил — то есть сегодня
-// ещё нет запланированного дня, а предыдущий уже прошёл. Если сегодня запланирован
-// день или ещё ни один не было — просрочки нет.
-export function isOverdue(params, today = new Date()) {
+// Просрочка считается только по запланированным дням после createdDate
+// (дата создания шаблона, YYYY-MM-DD): если запланированный день после создания
+// уже прошёл, а сегодня не запланирован — шаблон просрочен. Свежесозданный
+// шаблон просрочен быть не может.
+export function isOverdue(params, today = new Date(), createdDate = null) {
   const todayStr = todayString(today);
-  const startDate = params.createdAfter && params.createdAfter > '2000-01-01'
-    ? new Date(`${params.createdAfter}T00:00:00`)
-    : new Date(2000, 0, 1);
+  const startDate = createdDate ? new Date(`${createdDate}T00:00:00`) : new Date(2000, 0, 1);
   const dates = scheduledDatesBetween(params, startDate, today);
   const lastPassed = dates.filter((date) => date <= todayStr).pop();
   if (!lastPassed) return false;

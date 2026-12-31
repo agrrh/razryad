@@ -128,9 +128,40 @@ describe('ThinkPage: шаблоны', () => {
     expect(stored[1].recurrence.weekdays).toEqual([1]);
     expect(stored[2].recurrence.everyDays).toBe(3);
     expect(stored[3].recurrence.monthDay).toBe(15);
+    const today = new Date().toISOString().slice(0, 10);
+    expect(stored[2].recurrence.anchorDate).toBe(today);
     expect(screen.getByText(/Дни недели: пн/)).toBeTruthy();
     expect(screen.getByText(/Раз в 3 дн/)).toBeTruthy();
     expect(screen.getByText(/Ежемесячно, 15-е число/)).toBeTruthy();
+  });
+
+  it('свежесозданный weekly-шаблон не помечен как просроченный', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await createPillar(user, 'Столп');
+    const WEEKDAYS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+    const todayWeekday = WEEKDAYS[new Date().getDay()];
+    const otherWeekday = WEEKDAYS.find((name) => name !== todayWeekday);
+    await addTemplate(user, { title: 'Свежий', type: 'weekly', weekday: otherWeekday });
+    expect(screen.queryByText('Просрочен')).toBeNull();
+  });
+
+  it('weekly-шаблон с прошедшим днём после создания помечен как просроченный', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await createPillar(user, 'Столп');
+    await addTemplate(user, { title: 'По вторникам', type: 'weekly', weekday: 'Вт' });
+    const pillar = loadStored().pillars[0];
+    const template = pillar.templates[0];
+    const passedTuesday = new Date();
+    passedTuesday.setDate(passedTuesday.getDate() - ((passedTuesday.getDay() - 2 + 7) % 7 || 7));
+    template.createdDate = passedTuesday.toISOString().slice(0, 10);
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ schemaVersion: SCHEMA_VERSION, dailyBudget: 12, pillars: [{ ...pillar, templates: [template] }] })
+    );
+    renderPage();
+    expect(screen.getByText('Просрочен')).toBeTruthy();
   });
 
   it('хранит complexity и volume шаблона', async () => {

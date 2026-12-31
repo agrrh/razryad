@@ -71,7 +71,7 @@ describe('isOverdue', () => {
 
   it('шаблон просрочен, если прошлый запланированный день уже прошёл', () => {
     const params = { type: 'weekly', weekdays: [2] };
-    expect(isOverdue(params, d('2026-12-31'))).toBe(true);
+    expect(isOverdue(params, d('2026-12-31'), '2026-12-20')).toBe(true);
   });
 
   it('шаблон не просрочен в день запланированного дня', () => {
@@ -79,14 +79,24 @@ describe('isOverdue', () => {
     expect(isOverdue(params, d('2026-12-31'))).toBe(false);
   });
 
-  it('новый шаблон без прошлых дат не просрочен', () => {
-    const params = { type: 'weekly', weekdays: [4] };
-    expect(isOverdue({ ...params, createdAfter: '2026-12-31' }, d('2026-12-31'))).toBe(false);
+  it('свежесозданный шаблон не просрочен: до даты создания прошлое игнорируется', () => {
+    expect(isOverdue({ type: 'weekly', weekdays: [2] }, d('2026-12-31'), '2026-12-31')).toBe(false);
+    expect(isOverdue({ type: 'monthly', monthDay: 15 }, d('2026-12-31'), '2026-12-31')).toBe(false);
+    expect(isOverdue({ type: 'everyN', everyDays: 3, anchorDate: '2026-12-31' }, d('2026-12-31'), '2026-12-31')).toBe(false);
+  });
+
+  it('просрочка появляется, когда запланированный день после создания прошёл', () => {
+    expect(isOverdue({ type: 'weekly', weekdays: [2] }, d('2026-12-31'), '2026-12-23')).toBe(true);
+    expect(isOverdue({ type: 'monthly', monthDay: 15 }, d('2026-12-31'), '2026-12-14')).toBe(true);
+  });
+
+  it('createdDate не мешает, если сегодня запланированный день', () => {
+    expect(isOverdue({ type: 'weekly', weekdays: [4] }, d('2026-12-31'), '2026-12-20')).toBe(false);
   });
 
   it('раз в N дней просрочен, если интервал прошёл', () => {
     const params = { type: 'everyN', everyDays: 5, anchorDate: '2026-12-25' };
-    expect(isOverdue(params, d('2026-12-31'))).toBe(true);
+    expect(isOverdue(params, d('2026-12-31'), '2026-12-25')).toBe(true);
   });
 });
 

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { loadState, saveState } from '../lib/storage.js';
 import { createPillar, createTemplate, validateTemplate } from '../lib/pillars.js';
-import { describeRecurrence, isOverdue } from '../lib/recurrence.js';
+import { describeRecurrence } from '../lib/recurrence.js';
+import { isTemplateOverdue } from '../lib/pillars.js';
 import PillarForm from '../components/PillarForm.jsx';
 import TemplateForm from '../components/TemplateForm.jsx';
 
@@ -174,7 +175,7 @@ export default function ThinkPage() {
             {pillar.templates.length > 0 && (
               <ul className="template-list">
                 {pillar.templates.map((template) => {
-                  const overdue = isOverdue(template.recurrence);
+                  const overdue = isTemplateOverdue(template);
                   return (
                     <li key={template.id} className="template">
                       <div className="template-info">
