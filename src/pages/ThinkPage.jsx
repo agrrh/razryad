@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { loadState, saveState } from '../lib/storage.js';
+import { loadState } from '../lib/storage.js';
+import { readState, writeState } from '../lib/appState.js';
 import { createPillar, createTemplate, isTemplateOverdue } from '../lib/pillars.js';
 import { describeRecurrence } from '../lib/recurrence.js';
 import PillarForm from '../components/PillarForm.jsx';
 import TemplateForm from '../components/TemplateForm.jsx';
 import ProjectsSection from '../components/ProjectsSection.jsx';
+import TomorrowPreview from '../components/TomorrowPreview.jsx';
 import * as projectsLib from '../lib/projects.js';
 
 const projectActions = [
@@ -28,7 +30,7 @@ export default function ThinkPage() {
 
   function persist(next) {
     setPillars(next);
-    saveState({ ...loadState(), pillars: next });
+    writeState({ pillars: next });
   }
 
   function addPillar(title) {
@@ -86,7 +88,7 @@ export default function ThinkPage() {
   const apply = (fn) => {
     setProjects((current) => {
       const next = fn(current);
-      saveState({ ...loadState(), projects: next });
+      writeState({ projects: next });
       return next;
     });
   };
@@ -263,6 +265,9 @@ export default function ThinkPage() {
         </button>
       )}
       <ProjectsSection projects={projects} actions={actions} onCreateProject={(title) => apply((current) => projectsLib.addProject(current, title))} />
+      <div className="tomorrow-preview-wrapper">
+        <TomorrowPreview state={readState()} />
+      </div>
     </section>
   );
 }

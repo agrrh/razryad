@@ -263,7 +263,7 @@ describe('ThinkPage: шаблоны', () => {
     renderPage();
     await createPillar(user, 'Столп');
     await addTemplate(user, { title: 'Шаблон', type: 'daily' });
-    const template = screen.getByText('Шаблон').closest('li');
+    const template = screen.getByText('Шаблон', { selector: '.template-title' }).closest('li');
     await user.click(within(template).getByRole('button', { name: /Удалить шаблон/ }));
     expect(screen.queryByText('Шаблон')).toBeNull();
     expect(loadStored().pillars[0].templates).toHaveLength(0);

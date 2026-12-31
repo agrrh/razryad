@@ -433,3 +433,81 @@ body {
   overflow: hidden;
   white-space: nowrap;
 }
+
+/* Раздел «Делать»: партия и бюджет */
+.day-summary {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.batch-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.batch-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-height: 48px;
+}
+
+.batch-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.batch-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.batch-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-form {
+  margin-bottom: 16px;
+}
+
+.budget-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.budget-form input {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px 8px;
+  font-size: 1rem;
+}
+
+/* Превью завтра в «Думать» */
+.tomorrow-preview-wrapper {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.preview-date {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
