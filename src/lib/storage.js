@@ -3,7 +3,8 @@ const SCHEMA_VERSION = 1;
 
 export const defaultState = () => ({
   schemaVersion: SCHEMA_VERSION,
-  dailyBudget: 12
+  dailyBudget: 12,
+  pillars: []
 });
 
 export function loadState() {
