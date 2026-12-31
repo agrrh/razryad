@@ -1,19 +1,9 @@
 import { calcWeight } from './weight.js';
 import { todayString, scheduledDates } from './recurrence.js';
+import { getDayLog, isTaskCompleted } from './done.js';
+import { addDays } from './dates.js';
 
-function toDayString(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export function addDays(dateStr, days) {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  date.setDate(date.getDate() + days);
-  return toDayString(date);
-}
+export { addDays };
 
 // Статус шаблона на день targetDate (YYYY-MM-DD), с учётом даты создания шаблона:
 // 'overdue' — есть пропущенный запланированный день раньше targetDate;
@@ -93,21 +83,50 @@ function toTask(slot, index) {
 // 3. партия не превышает бюджет по weight; задача, выводящая за бюджет, не попадает.
 // Если партия пуста, а кандидаты есть — берётся одна самая лёгкая (по всем
 // кандидатам обоих кругов), чтобы день не был пустым.
+//
+// Учёт выполнения (PRS-93): задачи, отложенные на день targetDate, из партии
+// этого дня исключаются; задачи, уже выполненные или пропущенные в этот день,
+// в партии не участвуют повторно. Задача, отложенная на день X, появляется в
+// партии дня X + 1.
 export function generateBatch(state, targetDate = todayString()) {
-  const budget = state.dailyBudget ?? 12;
-  const slots = [
+  // Отложенные на этот день не показываются сегодня; они появятся в партии
+  // следующего дня (targetDate + 1) и здесь не учитываются.
+  const basic = pickBatch(state, targetDate);
+  const extra = pickExtra(state, targetDate, basic);
+  return [...basic, ...extra].map((task, index) => ({ ...task, order: index }));
+}
+
+function slotSourceId(slot) {
+  return slot.kind === 'template' ? slot.template.id : slot.step.id;
+}
+
+function orderedSlots(state, targetDate) {
+  return [
     ...pillarSlots(state.pillars, targetDate),
     ...projectSlots(state.projects)
   ].sort((a, b) => a.round - b.round);
+}
+
+// Основная партия: слоты в порядке кругов/приоритета, без записей extra.
+// Исключает выполненные, пропущенные и отложенные на этот день задачи.
+export function pickBatch(state, targetDate) {
+  const budget = state.dailyBudget ?? 12;
+  const log = getDayLog(state, targetDate);
+  const excludedIds = new Set([
+    ...(log.completed ?? []),
+    ...(log.skipped ?? []),
+    ...(log.deferred ?? [])
+  ]);
 
   const picked = [];
   const used = new Set();
   let total = 0;
-  for (const slot of slots) {
+  for (const slot of orderedSlots(state, targetDate)) {
     const weight = slotWeight(slot);
     if (weight === null) continue;
-    const sourceId = slot.kind === 'template' ? slot.template.id : slot.step.id;
+    const sourceId = slotSourceId(slot);
     if (used.has(sourceId)) continue;
+    if (excludedIds.has(sourceId)) continue;
     if (total + weight > budget) continue;
     used.add(sourceId);
     total += weight;
@@ -115,12 +134,34 @@ export function generateBatch(state, targetDate = todayString()) {
   }
 
   if (picked.length === 0) {
-    const candidates = slots.filter((slot) => slotWeight(slot) !== null);
+    const candidates = orderedSlots(state, targetDate).filter(
+      (slot) => slotWeight(slot) !== null && !excludedIds.has(slotSourceId(slot))
+    );
     candidates.sort((a, b) => slotWeight(a) - slotWeight(b));
     if (candidates.length > 0) picked.push(candidates[0]);
   }
 
-  return picked.map(toTask);
+  return picked.map((slot, index) => ({ ...toTask(slot, index), extra: false }));
+}
+
+// Задача для отображения в второй партии «Ещё»: слот, не попавший в основную
+// партию и не исключённый записями дня. Возвращает пустой массив, если
+// записей extra нет.
+export function pickExtra(state, targetDate, batch) {
+  const log = getDayLog(state, targetDate);
+  const excludedIds = new Set([
+    ...(log.completed ?? []),
+    ...(log.deferred ?? [])
+  ]);
+  const taken = new Set(batch.map((task) => task.sourceId));
+  return (log.extra ?? [])
+    .filter((sourceId) => !excludedIds.has(sourceId) && !taken.has(sourceId))
+    .map((sourceId) => {
+      const slot = orderedSlots(state, targetDate).find((item) => slotSourceId(item) === sourceId);
+      if (!slot) return null;
+      return { ...toTask(slot, 0), extra: true };
+    })
+    .filter(Boolean);
 }
 
 // Превью завтра для «Думать»: та же генерация на завтрашний день —
@@ -130,12 +171,54 @@ export function previewTomorrow(state, today = todayString()) {
   return { date, tasks: generateBatch(state, date) };
 }
 
-// Расчёт прогресса дня по партии (без логики выполнения): вес и число задач.
-export function dayProgress(batch, budget) {
+// Расчёт прогресса дня: выполненный weight (по записям дня — включая задачи,
+// уже исчезнувшие из партии), общий вес партии и число задач.
+export function dayProgress(state, date, batch, budget) {
+  const log = getDayLog(state, date);
+  const completed = new Set(log.completed ?? []);
+  const weights = new Map();
+  for (const task of batch) weights.set(task.sourceId, task.weight);
+  // Задачи, выполненные и исчезнувшие из партии, берём по слотам дня.
+  const slots = [
+    ...pillarSlots(state.pillars, date),
+    ...projectSlots(state.projects)
+  ];
+  for (const slot of slots) {
+    const sourceId = slotSourceId(slot);
+    if (completed.has(sourceId) && !weights.has(sourceId)) {
+      weights.set(sourceId, slotWeight(slot));
+    }
+  }
+  let doneWeight = 0;
+  for (const [sourceId, weight] of weights) {
+    if (completed.has(sourceId)) doneWeight += weight;
+  }
   return {
-    doneWeight: 0,
+    doneWeight,
     totalWeight: batch.reduce((sum, task) => sum + task.weight, 0),
     taskCount: batch.length,
     budget
   };
+}
+
+// Партия дня выполнена полностью: все задачи, сгенерированные днём
+// (без второй партии «Ещё»), выполнены, пропущены или отложены.
+// Правило «Ещё только после полного выполнения партии».
+export function isDayBatchCompleted(state, date) {
+  // Базовая партия строится на состоянии дня без записей completed/skipped/deferred:
+  // эти записи уже исключают задачи из генерации, а для правила нужно знать,
+  // какие задачи вообще были в партии этого дня.
+  const log = getDayLog(state, date);
+  const basicState = {
+    ...state,
+    dayLog: { ...state.dayLog, [date]: { completed: [], skipped: [], deferred: [], extra: [] } }
+  };
+  const basic = pickBatch(basicState, date);
+  if (basic.length === 0) return false;
+  return basic.every(
+    (task) =>
+      (log.completed ?? []).includes(task.sourceId) ||
+      (log.skipped ?? []).includes(task.sourceId) ||
+      (log.deferred ?? []).includes(task.sourceId)
+  );
 }

@@ -511,3 +511,42 @@ body {
   margin: 0 0 8px;
   font-weight: 600;
 }
+
+/* Раздел «Делать»: выполнение задач */
+.batch-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.batch-actions .button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 12px;
+  font-size: 0.95rem;
+}
+
+.batch-item-done .batch-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.batch-state {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.empty-day {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px 0;
+}
+
+.extra-section {
+  margin: 12px 0 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}

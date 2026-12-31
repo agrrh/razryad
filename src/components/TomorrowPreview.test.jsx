@@ -18,7 +18,7 @@ function seedTomorrowState() {
   localStorage.setItem(
     'razryad:state',
     JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: 3,
       dailyBudget: 12,
       pillars: [
         {
