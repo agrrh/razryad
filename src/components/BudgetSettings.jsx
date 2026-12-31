@@ -13,7 +13,7 @@ export default function BudgetSettings({ budget, onChange }) {
       return;
     }
     setError(null);
-    onChange(result.budget);
+    if (onChange) onChange(result.budget);
   }
 
   return (

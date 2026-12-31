@@ -8,6 +8,7 @@ export const WEIGHT_MATRIX = [
 ];
 
 export function calcWeight(complexity, volume) {
+  if (!Number.isInteger(complexity) || !Number.isInteger(volume)) return null;
   if (complexity < 1 || complexity > 3 || volume < 1 || volume > 3) return null;
   return WEIGHT_MATRIX[complexity - 1][volume - 1];
 }

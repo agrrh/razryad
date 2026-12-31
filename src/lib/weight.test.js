@@ -24,6 +24,12 @@ describe('матрица weight', () => {
     expect(Math.max(...values)).toBe(13);
   });
 
+  it('нечеловые значения возвращают null вместо исключения', () => {
+    expect(calcWeight(1.5, 1)).toBeNull();
+    expect(calcWeight(1, 2.5)).toBeNull();
+    expect(calcWeight('2', 1)).toBeNull();
+  });
+
   it('вне диапазона 1–3 возвращает null', () => {
     expect(calcWeight(0, 1)).toBeNull();
     expect(calcWeight(4, 2)).toBeNull();

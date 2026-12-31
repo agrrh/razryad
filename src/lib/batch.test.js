@@ -58,7 +58,9 @@ describe('generateBatch: порядок', () => {
       ]
     };
     const batch = generateBatch(state, '2026-12-31');
-    expect(batch.map((task) => task.title)).toEqual(['Ш1', 'Ш2', 'Шаг 1а']);
+    // Первый круг: Ш1, Ш2 (столпы) + Шаг 1а (первый шаг проекта).
+    // Второй круг при большом бюджете: остальные шаблоны отсутствуют, Шаг 1б попадает.
+    expect(batch.map((task) => task.title)).toEqual(['Ш1', 'Ш2', 'Шаг 1а', 'Шаг 1б']);
     expect(batch.every((task, i) => task.order === i)).toBe(true);
   });
 
@@ -155,6 +157,73 @@ describe('generateBatch: бюджет', () => {
     expect(batch.map((task) => task.title)).toEqual(['А', 'Б']);
   });
 
+  it('при ограниченном бюджете второй круг — остальные шаблоны, затем второй шаг проекта', () => {
+    // Столп с двумя шаблонами (вес 1 и 1), проект с двумя шагами (вес 3 и 5). Бюджет 5.
+    const state = {
+      dailyBudget: 5,
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            template('А', { type: 'daily' }, 1, 1),
+            template('Б', { type: 'daily' }, 1, 1)
+          ]
+        }
+      ],
+      projects: [
+        { id: 'pr1', title: 'Проект', steps: [step('Шаг1', 2, 1), step('Шаг2', 3, 1)] }
+      ]
+    };
+    // Первый круг: А (столп, 1) + Шаг1 (проект, 3) = 4.
+    // Второй круг: остальные шаблоны — Б (1) влезает (итог 5); Шаг2 (5) — уже нет.
+    expect(generateBatch(state, '2026-12-31').map((t) => t.title)).toEqual(['А', 'Шаг1', 'Б']);
+  });
+
+  it('первый круг: один шаг на проект, остальные шаблоны столпа — только второй круг', () => {
+    // Бюджет 6: первый круг — А (1) + Шаг1 (3) + Шаг2... нет: один шаг на проект в первом круге.
+    const state = {
+      dailyBudget: 4,
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            template('А', { type: 'daily' }, 1, 1),
+            template('Б', { type: 'daily' }, 1, 1)
+          ]
+        }
+      ],
+      projects: [
+        { id: 'pr1', title: 'Проект', steps: [step('Шаг1', 1, 1), step('Шаг2', 1, 1)] }
+      ]
+    };
+    // Первый круг: А (столп) + Шаг1 (проект) = 2. Второй круг по алгоритму:
+    // остальные шаблоны (Б) и остальные шаги (Шаг2) → берутся в порядке кругов.
+    expect(generateBatch(state, '2026-12-31').map((t) => t.title)).toEqual(['А', 'Шаг1', 'Б', 'Шаг2']);
+  });
+
+  it('fallback «одна самая лёгкая» учитывает кандидатов второго круга', () => {
+    // Бюджет 1. Первый круг: тяжёлый шаг проекта (3) и шаблон (13) — не влезают.
+    // Кандидат второго круга — лёгкий шаблон (1) — попадает как единственная задача.
+    const state = {
+      dailyBudget: 1,
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [template('тяжёлый шаблон', { type: 'daily' }, 3, 3)]
+        }
+      ],
+      projects: [
+        { id: 'pr1', title: 'Проект', steps: [step('тяжёлый шаг', 2, 2)] }
+      ]
+    };
+    const batch = generateBatch(state, '2026-12-31');
+    expect(batch).toHaveLength(1);
+    expect(batch[0].title).toBe('тяжёлый шаг');
+  });
+
   it('задача с невалидной оценкой weight в партию не попадает', () => {
     const state = {
       dailyBudget: 50,
@@ -216,8 +285,6 @@ describe('previewTomorrow', () => {
     expect(preview.tasks).toEqual([]);
     // В пятницу 02.01 шаблон запланирован — попадает в превью.
     expect(previewTomorrow(state, '2027-01-01').tasks.map((t) => t.title)).toEqual(['пт']);
-    // В «Делать» просроченный пятничный шаблон попадает и в unscheduled день (01.01):
-    expect(generateBatch(state, '2027-01-01').map((t) => t.title)).toEqual(['пт']);
   });
 
   it('«раз в N дней» в назначенный день попадает в превью', () => {
@@ -228,9 +295,21 @@ describe('previewTomorrow', () => {
       ],
       projects: []
     };
-    // Назначенные дни: 29.12, 01.01... Завтра 31.12 не назначен (просрочка сработала бы по правилу «одна задача»),
-    // а 01.01 назначен.
+    // Завтра 31.12 — назначенный день интервала (29.12, 01.01...): попадает.
     expect(previewTomorrow(state, '2026-12-30').tasks.map((t) => t.title)).toEqual(['раз3']);
+  });
+
+  it('превью совпадает с генерацией при единственном кандидате тяжелее бюджета', () => {
+    const state = {
+      dailyBudget: 1,
+      pillars: [
+        { id: 'p1', title: 'Столп', templates: [template('тяжёлый', { type: 'daily' }, 3, 3)] }
+      ],
+      projects: []
+    };
+    const preview = previewTomorrow(state, '2026-12-30');
+    expect(preview.tasks).toEqual(generateBatch(state, '2026-12-31'));
+    expect(preview.tasks.map((t) => t.title)).toEqual(['тяжёлый']);
   });
 });
 

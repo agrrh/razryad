@@ -28,8 +28,9 @@ export function templateDayStatus(template, targetDate) {
   return 'off';
 }
 
-// Кандидаты из столпов для дня targetDate: столпы в порядке приоритета,
-// внутри столпа сначала просроченные, затем запланированные на день.
+// Слоты столпов для дня targetDate с привязкой к кругу: круг 1 — один шаблон
+// на столп (сначала просроченный, затем запланированный на день), круг 2 —
+// остальные шаблоны в том же порядке. Столпы идут в порядке приоритета.
 function pillarSlots(pillars, targetDate) {
   const slots = [];
   for (const pillar of pillars ?? []) {
@@ -40,20 +41,28 @@ function pillarSlots(pillars, targetDate) {
       if (status === 'overdue') overdue.push(template);
       else if (status === 'today') today.push(template);
     }
-    slots.push(...[...overdue, ...today].map((template) => ({ kind: 'template', pillar, template })));
+    const ordered = [...overdue, ...today];
+    ordered.forEach((template, index) => {
+      slots.push({ kind: 'template', pillar, template, round: index === 0 ? 1 : 2 });
+    });
   }
   return slots;
 }
 
-// Кандидаты из проектов: один шаг «ожидает» на проект в порядке приоритета.
+// Слоты проектов с привязкой к кругу: круг 1 — первый шаг «ожидает» проекта,
+// круг 2 — все остальные «ожидает» в исходном порядке. Проекты в порядке приоритета.
 function projectSlots(projects) {
-  return (projects ?? [])
-    .map((project) => ({
-      kind: 'step',
-      project,
-      step: (project.steps ?? []).find((step) => step.status === 'wait') ?? null
-    }))
-    .filter((slot) => slot.step);
+  const slots = [];
+  for (const project of projects ?? []) {
+    const waiting = (project.steps ?? []).filter((step) => step.status === 'wait');
+    if (waiting.length > 0) {
+      slots.push({ kind: 'step', project, step: waiting[0], round: 1 });
+    }
+    for (let index = 1; index < waiting.length; index++) {
+      slots.push({ kind: 'step', project, step: waiting[index], round: 2 });
+    }
+  }
+  return slots;
 }
 
 function slotWeight(slot) {
@@ -77,24 +86,24 @@ function toTask(slot, index) {
 }
 
 // Генерация партии «Делать» на день targetDate (YYYY-MM-DD), по алгоритму PRS-88:
-// 1. по одному шаблону от каждого столпа (сначала просроченные, затем на сегодня);
-// 2. затем по одному шагу «ожидает» от каждого проекта в порядке приоритета;
-// 3. если бюджет не исчерпан — второй круг: дополнительные слоты столпов, затем шаги проектов;
-// 4. партия не превышает бюджет по weight; задача, выводящая за бюджет, не попадает.
-// Если партия пуста, а кандидаты есть — берётся одна самая лёгкая, чтобы день не был пустым.
-export function generateBatch(state, targetDate = todayString(), { allowSingle = true } = {}) {
+// 1. первый круг: по одному шаблону от каждого столпа (сначала просроченные,
+//    затем на сегодня), затем по одному шагу «ожидает» от каждого проекта;
+// 2. второй круг: оставшиеся шаблоны столпов (в порядке приоритета), затем
+//    остальные шаги проектов;
+// 3. партия не превышает бюджет по weight; задача, выводящая за бюджет, не попадает.
+// Если партия пуста, а кандидаты есть — берётся одна самая лёгкая (по всем
+// кандидатам обоих кругов), чтобы день не был пустым.
+export function generateBatch(state, targetDate = todayString()) {
   const budget = state.dailyBudget ?? 12;
-  const firstRound = [...pillarSlots(state.pillars, targetDate), ...projectSlots(state.projects)];
-  const takenFirst = new Set(firstRound.map((slot) => (slot.kind === 'template' ? slot.template.id : slot.step.id)));
-  const secondRound = [
-    ...pillarSlots(state.pillars, targetDate).filter((slot) => !takenFirst.has(slot.template.id)),
-    ...projectSlots(state.projects).filter((slot) => !takenFirst.has(slot.step.id))
-  ];
+  const slots = [
+    ...pillarSlots(state.pillars, targetDate),
+    ...projectSlots(state.projects)
+  ].sort((a, b) => a.round - b.round);
 
   const picked = [];
   const used = new Set();
   let total = 0;
-  for (const slot of [...firstRound, ...secondRound]) {
+  for (const slot of slots) {
     const weight = slotWeight(slot);
     if (weight === null) continue;
     const sourceId = slot.kind === 'template' ? slot.template.id : slot.step.id;
@@ -105,8 +114,8 @@ export function generateBatch(state, targetDate = todayString(), { allowSingle =
     picked.push(slot);
   }
 
-  if (allowSingle && picked.length === 0) {
-    const candidates = firstRound.filter((slot) => slotWeight(slot) !== null);
+  if (picked.length === 0) {
+    const candidates = slots.filter((slot) => slotWeight(slot) !== null);
     candidates.sort((a, b) => slotWeight(a) - slotWeight(b));
     if (candidates.length > 0) picked.push(candidates[0]);
   }
@@ -114,12 +123,11 @@ export function generateBatch(state, targetDate = todayString(), { allowSingle =
   return picked.map(toTask);
 }
 
-// Превью завтра для «Думать»: партия на завтрашний день.
-// Правило «одна задача при пустой партии» здесь не применяется —
-// превью показывает реальное расписание, а не гарантия непустого дня.
+// Превью завтра для «Думать»: та же генерация на завтрашний день —
+// результат превью всегда совпадает с генерацией на этот день.
 export function previewTomorrow(state, today = todayString()) {
   const date = addDays(today, 1);
-  return { date, tasks: generateBatch(state, date, { allowSingle: false }) };
+  return { date, tasks: generateBatch(state, date) };
 }
 
 // Расчёт прогресса дня по партии (без логики выполнения): вес и число задач.
