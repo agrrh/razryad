@@ -148,9 +148,6 @@ export default function DoPage() {
         </>
       )}
       <BudgetSettings budget={state.dailyBudget} />
-      <Link to="/dumat" className="nav-item nav-item-inline">
-        Перейти в «Думать»
-      </Link>
     </section>
   );
 }

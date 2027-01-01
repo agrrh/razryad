@@ -1,25 +1,68 @@
+import { useSyncExternalStore } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { subscribe, getSnapshot, writeState } from '../lib/appState.js';
+import * as projectsLib from '../lib/projects.js';
 import { useState } from 'react';
-import { STEP_STATUS_VALUES, STEP_STATUS_LABELS } from '../lib/projects.js';
 
-function ProjectCard({ project, index, total, actions }) {
+const projectActions = [
+  'renameProject',
+  'removeProject',
+  'moveProject',
+  'addStep',
+  'updateStep',
+  'removeStep',
+  'moveStep',
+  'setStepStatus'
+];
+
+// Страница проекта: переименование, порядок, удаление, шаги (добавление,
+// состояние, порядок, удаление). Логика — из lib/projects.js.
+export default function ProjectPage() {
+  const { projectId } = useParams();
+  const navigate = useNavigate();
+  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const projects = state.projects ?? [];
   const [editing, setEditing] = useState(false);
-  const [draftTitle, setDraftTitle] = useState(project.title);
   const [stepTitle, setStepTitle] = useState('');
   const [stepComplexity, setStepComplexity] = useState('1');
   const [stepVolume, setStepVolume] = useState('1');
 
+  const index = projects.findIndex((p) => p.id === projectId);
+  const project = index >= 0 ? projects[index] : null;
+
+  const actions = Object.fromEntries(
+    projectActions.map((name) => [
+      name,
+      (...args) => writeState((current) => ({ ...current, projects: projectsLib[name](current.projects ?? [], ...args) }))
+    ])
+  );
+
+  if (!project) {
+    return (
+      <section className="page" aria-label="Проект не найден">
+        <p className="placeholder" role="alert">Проект не найден.</p>
+        <Link to="/dumat" className="button button-secondary">К списку проектов</Link>
+      </section>
+    );
+  }
+
   function submitRename(event) {
     event.preventDefault();
-    const title = draftTitle.trim();
-    if (title) actions.renameProject(project.id, title);
+    const title = event.target.elements.title.value.trim();
+    if (title) actions.renameProject(projectId, title);
     setEditing(false);
+  }
+
+  function remove() {
+    actions.removeProject(projectId);
+    navigate('/dumat');
   }
 
   function submitStep(event) {
     event.preventDefault();
     const title = stepTitle.trim();
     if (!title) return;
-    actions.addStep(project.id, {
+    actions.addStep(projectId, {
       title,
       complexity: Number(stepComplexity),
       volume: Number(stepVolume)
@@ -28,42 +71,46 @@ function ProjectCard({ project, index, total, actions }) {
   }
 
   return (
-    <li className="project-card">
-      <div className="project-header">
+    <section className="page" aria-label={`Проект «${project.title}»`}>
+      <Link to="/dumat" className="back-link">← К списку проектов</Link>
+      <div className="detail-header">
         {editing ? (
-          <form className="project-rename" onSubmit={submitRename}>
-            <label className="visually-hidden" htmlFor={`rename-${project.id}`}>Название проекта</label>
-            <input
-              id={`rename-${project.id}`}
-              value={draftTitle}
-              onChange={(event) => setDraftTitle(event.target.value)}
-            />
-            <button type="submit">Сохранить</button>
+          <form className="inline-form" onSubmit={submitRename}>
+            <label className="visually-hidden" htmlFor="rename-project">Название проекта</label>
+            <input id="rename-project" name="title" defaultValue={project.title} required />
+            <button type="submit" className="button button-secondary">Сохранить</button>
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setEditing(false)}
+            >
+              Отмена
+            </button>
           </form>
         ) : (
-          <h3 className="project-title">{project.title}</h3>
+          <h2>{project.title}</h2>
         )}
         <div className="project-actions">
           <button
             type="button"
             aria-label={`Поднять проект «${project.title}»`}
             disabled={index === 0}
-            onClick={() => actions.moveProject(project.id, 'up')}
+            onClick={() => actions.moveProject(projectId, 'up')}
           >
             ↑
           </button>
           <button
             type="button"
             aria-label={`Опустить проект «${project.title}»`}
-            disabled={index === total - 1}
-            onClick={() => actions.moveProject(project.id, 'down')}
+            disabled={index === projects.length - 1}
+            onClick={() => actions.moveProject(projectId, 'down')}
           >
             ↓
           </button>
-          <button type="button" onClick={() => { setDraftTitle(project.title); setEditing(true); }}>
+          <button type="button" onClick={() => setEditing(true)}>
             Изменить
           </button>
-          <button type="button" onClick={() => actions.removeProject(project.id)}>
+          <button type="button" onClick={remove}>
             Удалить
           </button>
         </div>
@@ -77,24 +124,24 @@ function ProjectCard({ project, index, total, actions }) {
               step={step}
               index={stepIndex}
               total={project.steps.length}
+              projectId={projectId}
               actions={actions}
-              projectId={project.id}
             />
           ))}
         </ul>
       )}
 
       <form className="step-form" onSubmit={submitStep}>
-        <label className="visually-hidden" htmlFor={`step-title-${project.id}`}>Название шага</label>
+        <label className="visually-hidden" htmlFor="step-title">Название шага</label>
         <input
-          id={`step-title-${project.id}`}
+          id="step-title"
           placeholder="Название шага"
           value={stepTitle}
           onChange={(event) => setStepTitle(event.target.value)}
         />
-        <label className="visually-hidden" htmlFor={`step-complexity-${project.id}`}>Complexity шага</label>
+        <label className="visually-hidden" htmlFor="step-complexity">Complexity шага</label>
         <select
-          id={`step-complexity-${project.id}`}
+          id="step-complexity"
           value={stepComplexity}
           onChange={(event) => setStepComplexity(event.target.value)}
         >
@@ -102,9 +149,9 @@ function ProjectCard({ project, index, total, actions }) {
           <option value="2">C2</option>
           <option value="3">C3</option>
         </select>
-        <label className="visually-hidden" htmlFor={`step-volume-${project.id}`}>Volume шага</label>
+        <label className="visually-hidden" htmlFor="step-volume">Volume шага</label>
         <select
-          id={`step-volume-${project.id}`}
+          id="step-volume"
           value={stepVolume}
           onChange={(event) => setStepVolume(event.target.value)}
         >
@@ -114,11 +161,11 @@ function ProjectCard({ project, index, total, actions }) {
         </select>
         <button type="submit">Добавить шаг</button>
       </form>
-    </li>
+    </section>
   );
 }
 
-function StepItem({ step, index, total, actions, projectId }) {
+function StepItem({ step, index, total, projectId, actions }) {
   return (
     <li className="step-item">
       <span className="step-title">{step.title}</span>
@@ -131,8 +178,8 @@ function StepItem({ step, index, total, actions, projectId }) {
         value={step.status}
         onChange={(event) => actions.setStepStatus(projectId, step.id, event.target.value)}
       >
-        {STEP_STATUS_VALUES.map((value) => (
-          <option key={value} value={value}>{STEP_STATUS_LABELS[value]}</option>
+        {projectsLib.STEP_STATUS_VALUES.map((value) => (
+          <option key={value} value={value}>{projectsLib.STEP_STATUS_LABELS[value]}</option>
         ))}
       </select>
       <div className="step-actions">
@@ -157,48 +204,5 @@ function StepItem({ step, index, total, actions, projectId }) {
         </button>
       </div>
     </li>
-  );
-}
-
-export default function ProjectsSection({ projects, actions, onCreateProject }) {
-  const [title, setTitle] = useState('');
-
-  function submit(event) {
-    event.preventDefault();
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    onCreateProject(trimmed);
-    setTitle('');
-  }
-
-  return (
-    <section className="projects" aria-label="Проекты">
-      <h3>Проекты</h3>
-      {projects.length === 0 ? (
-        <p className="placeholder">Проектов пока нет — создайте первый.</p>
-      ) : (
-        <ul className="project-list">
-          {projects.map((project, index) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              index={index}
-              total={projects.length}
-              actions={actions}
-            />
-          ))}
-        </ul>
-      )}
-      <form className="project-create" onSubmit={submit}>
-        <label className="visually-hidden" htmlFor="new-project-title">Название нового проекта</label>
-        <input
-          id="new-project-title"
-          placeholder="Название проекта"
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-        <button type="submit">Создать проект</button>
-      </form>
-    </section>
   );
 }
