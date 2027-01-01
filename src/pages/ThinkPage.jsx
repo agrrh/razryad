@@ -7,6 +7,7 @@ import PillarForm from '../components/PillarForm.jsx';
 import TemplateForm from '../components/TemplateForm.jsx';
 import ProjectsSection from '../components/ProjectsSection.jsx';
 import TomorrowPreview from '../components/TomorrowPreview.jsx';
+import DataSettings from '../components/DataSettings.jsx';
 import * as projectsLib from '../lib/projects.js';
 
 const projectActions = [
@@ -268,6 +269,7 @@ export default function ThinkPage() {
       <div className="tomorrow-preview-wrapper">
         <TomorrowPreview state={readState()} />
       </div>
+      <DataSettings />
     </section>
   );
 }
