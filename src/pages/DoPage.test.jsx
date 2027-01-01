@@ -148,7 +148,7 @@ describe('DoPage: выполнение «Делать»', () => {
     });
     const { unmount } = renderPage();
     expect(screen.getByText('Зарядка')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Выполнить «Зарядка»' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Выполнить «Зарядка»' }));
     expect(screen.queryByText('Зарядка')).toBeNull();
     expect(screen.getByText('Вода')).toBeTruthy();
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -209,7 +209,8 @@ describe('DoPage: выполнение «Делать»', () => {
     });
     const { unmount } = renderPage();
     expect(screen.getByText('Шаг 1')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Пропустить «Шаг 1»' }));
+    await user.click(screen.getByRole('button', { name: 'Открыть задачу «Шаг 1»' }));
+    await user.click(screen.getByRole('button', { name: 'Пропустить «Шаг 1»' }));;
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
     expect(stored.projects[0].steps[0].status).toBe('done');
     expect(stored.projects[0].steps[1].status).toBe('wait');
@@ -241,7 +242,7 @@ describe('DoPage: выполнение «Делать»', () => {
     // Регрессия (major 3): партия дня фиксируется при первой генерации,
     // поэтому «Ещё» появляется только после полного выполнения зафиксированной
     // партии дня, а не раньше.
-    await user.click(screen.getByRole('button', { name: 'Выполнить «Лёгкая»' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Выполнить «Лёгкая»' }));
     expect(screen.getByRole('button', { name: 'Ещё' })).toBeTruthy();
   });
 
@@ -257,7 +258,7 @@ describe('DoPage: выполнение «Делать»', () => {
       ]
     });
     renderPage();
-    await user.click(screen.getByRole('button', { name: 'Выполнить «Шаг 1»' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Выполнить «Шаг 1»' }));
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
     expect(stored.projects[0].steps[0].status).toBe('done');
     // Завтра шаг не появляется в партии: статус «сделан» исключает его из генерации.
@@ -285,18 +286,20 @@ describe('DoPage: выполнение «Делать»', () => {
       ]
     });
     renderPage();
-    await user.click(screen.getByRole('button', { name: 'Выполнить «Лёгкая»' }));
-    await user.click(screen.getByRole('button', { name: 'Выполнить «Средняя»' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Выполнить «Лёгкая»' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Выполнить «Средняя»' }));
     await user.click(screen.getByRole('button', { name: 'Ещё' }));
     await user.click(screen.getByRole('button', { name: 'Добавить «Дополнительная»' }));
     // Добавленная задача видна как задача второй партии с действиями.
     const extras = screen.getByLabelText('Задачи второй партии');
     expect(within(extras).getByText('Дополнительная')).toBeTruthy();
-    expect(within(extras).getByRole('button', { name: 'Выполнить «Дополнительная»' })).toBeTruthy();
+    expect(within(extras).getByRole('checkbox', { name: 'Выполнить «Дополнительная»' })).toBeTruthy();
     expect(within(extras).getByRole('button', { name: 'Отложить «Дополнительная» на завтра' })).toBeTruthy();
-    expect(within(extras).getByRole('button', { name: 'Пропустить «Дополнительная»' })).toBeTruthy();
+    await user.click(within(extras).getByRole('button', { name: 'Открыть задачу «Дополнительная»' }));
+    expect(screen.getByRole('button', { name: 'Пропустить «Дополнительная»' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Закрыть' }));
     // Действие выполняется: запись дня обновляется.
-    await user.click(within(extras).getByRole('button', { name: 'Выполнить «Дополнительная»' }));
+    await user.click(within(extras).getByRole('checkbox', { name: 'Выполнить «Дополнительная»' }));
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
     const date = Object.keys(stored.dayLog)[0];
     expect(stored.dayLog[date].completed).toContain('t3');
@@ -323,7 +326,7 @@ describe('DoPage: выполнение «Делать»', () => {
     });
     renderPage();
     expect(screen.getByText('Шаг 1')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Выполнить «Шаг 1»' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Выполнить «Шаг 1»' }));
     // «Шаг 2» не подтягивается: он не входил в фиксированную партию дня.
     expect(screen.queryByText('Шаг 2')).toBeNull();
     // Прогресс считает выполненный шаг.
@@ -386,5 +389,119 @@ describe('DoPage: выполнение «Делать»', () => {
     const links = screen.getAllByRole('link', { name: 'Перейти в «Думать»' });
     expect(links.length).toBeGreaterThan(0);
     expect(links[0].getAttribute('href')).toBe('/dumat');
+  });
+});
+
+describe('DoTaskList: модалка задачи', () => {
+  function seedModal(setup) {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ schemaVersion: 3, dailyBudget: 12, pillars: [], projects: [], dayLog: {}, ...setup })
+    );
+  }
+
+  it('клик по описанию открывает модалку с деталями', async () => {
+    const user = userEvent.setup();
+    seedModal({
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Здоровье',
+          templates: [
+            { id: 't1', title: 'Зарядка', complexity: 2, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+          ]
+        }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Открыть задачу «Зарядка»' }));
+    const modal = screen.getByRole('dialog', { name: 'Задача «Зарядка»' });
+    expect(modal.textContent).toContain('Здоровье');
+    expect(modal.textContent).toContain('weight');
+    expect(within(modal).getByRole('button', { name: 'Выполнить «Зарядка»' })).toBeTruthy();
+    expect(within(modal).getByRole('button', { name: 'Отложить «Зарядка» на завтра' })).toBeTruthy();
+    expect(within(modal).getByRole('button', { name: 'Пропустить «Зарядка»' })).toBeTruthy();
+  });
+
+  it('Esc и клик по фону закрывают модалку', async () => {
+    const user = userEvent.setup();
+    seedModal({
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            { id: 't1', title: 'Задача', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+          ]
+        }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Открыть задачу «Задача»' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Открыть задачу «Задача»' }));
+    await user.click(screen.getByRole('dialog').parentElement);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('действие из модалки выполняется и модалка закрывается', async () => {
+    const user = userEvent.setup();
+    seedModal({
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            { id: 't1', title: 'Зарядка', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' },
+            { id: 't2', title: 'Вода', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+          ]
+        }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Открыть задачу «Зарядка»' }));
+    await user.click(screen.getByRole('button', { name: 'Выполнить «Зарядка»' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Зарядка')).toBeNull();
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    expect(Object.keys(stored.dayLog)[0] && stored.dayLog[Object.keys(stored.dayLog)[0]].completed).toContain('t1');
+  });
+
+  it('пропуск из модалки помечает задачу пропущенной', async () => {
+    const user = userEvent.setup();
+    seedModal({
+      projects: [
+        { id: 'pr1', title: 'Проект', steps: [{ id: 's1', title: 'Шаг 1', complexity: 1, volume: 1, status: 'wait' }] }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Открыть задачу «Шаг 1»' }));
+    await user.click(screen.getByRole('button', { name: 'Пропустить «Шаг 1»' }));
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    expect(stored.projects[0].steps[0].status).toBe('done');
+    const date = Object.keys(stored.dayLog)[0];
+    expect(stored.dayLog[date].skipped).toContain('s1');
+  });
+
+  it('кнопка «Отложить» в строке откладывает задачу', async () => {
+    const user = userEvent.setup();
+    seedModal({
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            { id: 't1', title: 'Завтрашняя', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+          ]
+        }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Отложить «Завтрашняя» на завтра' }));
+    expect(screen.queryByText('Завтрашняя')).toBeNull();
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    expect(stored.dayLog[Object.keys(stored.dayLog)[0]].deferred).toContain('t1');
   });
 });

@@ -13,7 +13,7 @@ function renderApp(initialPath = '/') {
 }
 
 function nav() {
-  return within(screen.getByRole('navigation', { name: 'Основная навигация' }));
+  return within(screen.getByRole('navigation', { name: 'Переключатель режимов' }));
 }
 
 function mainHeading(name) {
