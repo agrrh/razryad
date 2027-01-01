@@ -315,7 +315,25 @@ describe('previewTomorrow', () => {
 
 describe('dayProgress', () => {
   it('считает суммарный weight и число задач партии', () => {
-    const batch = [{ weight: 3 }, { weight: 5 }];
-    expect(dayProgress(batch, 12)).toEqual({ doneWeight: 0, totalWeight: 8, taskCount: 2, budget: 12 });
+    const batch = [
+      { id: 'template:t1', sourceId: 't1', weight: 3 },
+      { id: 'step:s1', sourceId: 's1', weight: 5 }
+    ];
+    const state = { dayLog: {} };
+    expect(dayProgress(state, '2026-12-31', batch, 12)).toEqual({
+      doneWeight: 0,
+      totalWeight: 8,
+      taskCount: 2,
+      budget: 12
+    });
+  });
+
+  it('считает выполненный weight по записям дня', () => {
+    const batch = [
+      { id: 'template:t1', sourceId: 't1', weight: 3 },
+      { id: 'step:s1', sourceId: 's1', weight: 5 }
+    ];
+    const state = { dayLog: { '2026-12-31': { completed: ['t1'], deferred: [], skipped: [], extra: [] } } };
+    expect(dayProgress(state, '2026-12-31', batch, 12).doneWeight).toBe(3);
   });
 });
