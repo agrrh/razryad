@@ -12,7 +12,7 @@ import { calcWeight } from './weight.js';
 //   extra — задачи второй партии, добавленные кнопкой «Ещё».
 
 export function getDayLog(state, date) {
-  return state.dayLog?.[date] ?? { completed: [], deferred: [], skipped: [], extra: [] };
+  return state.dayLog?.[date] ?? { batch: [], completed: [], deferred: [], skipped: [], extra: [] };
 }
 
 export function isTaskCompleted(state, date, sourceId) {
@@ -111,12 +111,12 @@ export function extraCandidates(state, date, batch) {
   const slots = allSlots(state, date);
   const taken = new Set(batch.map((task) => task.sourceId));
   const log = getDayLog(state, date);
-  // Отложенные на этот день задачи остаются доступны для «Ещё» — они не
-  // выполнены и не пропущены, просто ушли из сегодняшней партии.
+  // Отложенные задачи сегодня не предлагаются: они ушли на завтра.
   // Задачи, уже показанные в основной партии (даже выполненные), не
   // становятся кандидатами второй партии.
   const excluded = new Set([
     ...(log.completed ?? []),
+    ...(log.deferred ?? []),
     ...(log.skipped ?? []),
     ...taken
   ]);

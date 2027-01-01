@@ -1,7 +1,7 @@
-import { useSyncExternalStore, useState } from 'react';
+import { useSyncExternalStore, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { subscribe, getSnapshot, writeState, readState } from '../lib/appState.js';
-import { generateBatch, dayProgress, isDayBatchCompleted } from '../lib/batch.js';
+import { generateBatch, dayProgress, isDayBatchCompleted, ensureDayBatch } from '../lib/batch.js';
 import { todayString } from '../lib/recurrence.js';
 import {
   markCompleted,
@@ -19,6 +19,13 @@ import BudgetSettings from '../components/BudgetSettings.jsx';
 export default function DoPage() {
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const today = todayString();
+  // Фиксация партии дня при первой генерации/действии: список сохраняется
+  // в состояние и дальше не пересчитывается из текущего статуса задач.
+  useEffect(() => {
+    const current = readState();
+    const next = ensureDayBatch(current, today);
+    if (next !== current) writeState(next);
+  }, [state, today]);
   const batch = generateBatch(state, today);
   const basic = baseTasks(batch);
   const extras = batch.filter((task) => task.extra);

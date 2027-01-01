@@ -302,6 +302,83 @@ describe('DoPage: выполнение «Делать»', () => {
     expect(stored.dayLog[date].completed).toContain('t3');
   });
 
+  it('регрессия 3: партия из шагов проекта фиксирована на весь день', async () => {
+    const user = userEvent.setup();
+    // Бюджет 1: в первую партию дня попадает только «Шаг 1» проекта
+    // («Шаг 2» в бюджет не влезает). После выполнения «Шаг 1» перегенерация
+    // не должна подтягивать «Шаг 2»: партия дня фиксирована, прогресс
+    // показывает выполненное, «Ещё» появляется после её полного закрытия.
+    seed(user, {
+      dailyBudget: 1,
+      projects: [
+        {
+          id: 'pr1',
+          title: 'Проект',
+          steps: [
+            { id: 's1', title: 'Шаг 1', complexity: 1, volume: 1, status: 'wait' },
+            { id: 's2', title: 'Шаг 2', complexity: 1, volume: 1, status: 'wait' }
+          ]
+        }
+      ]
+    });
+    renderPage();
+    expect(screen.getByText('Шаг 1')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Выполнить «Шаг 1»' }));
+    // «Шаг 2» не подтягивается: он не входил в фиксированную партию дня.
+    expect(screen.queryByText('Шаг 2')).toBeNull();
+    // Прогресс считает выполненный шаг.
+    expect(screen.getByLabelText('Прогресс выполнения').textContent).toContain('Выполнено 1 / 1');
+    // Фиксированная партия дня закрыта — «Ещё» доступна.
+    expect(screen.getByRole('button', { name: 'Ещё' })).toBeTruthy();
+  });
+
+  it('регрессия 4: отложенная задача не предлагается в «Ещё» сегодня', async () => {
+    const user = userEvent.setup();
+    // Бюджет 1: партия — «Лёгкая»; «Средняя» не влезает и была бы кандидатом.
+    seed(user, {
+      dailyBudget: 1,
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            { id: 't1', title: 'Лёгкая', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' },
+            { id: 't2', title: 'Средняя', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+          ]
+        }
+      ]
+    });
+    const { unmount } = renderPage();
+    await user.click(screen.getByRole('button', { name: 'Отложить «Лёгкая» на завтра' }));
+    expect(screen.getByRole('button', { name: 'Ещё' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Ещё' }));
+    // Отложенная задача сегодня не предлагается — она появится завтра.
+    expect(screen.queryByRole('button', { name: 'Добавить «Лёгкая»' })).toBeNull();
+    unmount();
+    // Завтра отложенная задача снова в партии.
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        schemaVersion: 3,
+        dailyBudget: 1,
+        pillars: [
+          {
+            id: 'p1',
+            title: 'Столп',
+            templates: [
+              { id: 't1', title: 'Лёгкая', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' },
+              { id: 't2', title: 'Средняя', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+            ]
+          }
+        ],
+        dayLog: { [todayString()]: { completed: [], deferred: ['t1'], skipped: [], extra: [] } }
+      })
+    );
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    const tomorrow = generateBatch(stored, addDays(todayString(), 1));
+    expect(tomorrow.map((t) => t.sourceId)).toContain('t1');
+  });
+
   it('пустой день: явное состояние с переходом в «Думать»', async () => {
     renderPage();
     const status = screen.getByRole('status');
