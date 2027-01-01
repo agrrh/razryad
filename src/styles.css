@@ -550,3 +550,21 @@ body {
   padding-top: 12px;
   border-top: 1px dashed var(--border);
 }
+
+.data-settings {
+  margin: 20px 0 8px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border);
+}
+
+.data-settings h2 {
+  font-size: 1.1rem;
+  margin: 0 0 12px;
+}
+
+.data-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
