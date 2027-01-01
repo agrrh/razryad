@@ -27,13 +27,21 @@ export function isTaskSkipped(state, date, sourceId) {
   return getDayLog(state, date).skipped.includes(sourceId);
 }
 
-// Отметить выполненной: записывается день выполнения.
+// Отметить выполненной: записывается день выполнения. Выполненный шаг
+// проекта переводится в состояние «сделан», чтобы завтра он не возвращался
+// в партию (как и при пропуске).
 export function markCompleted(state, date, sourceId) {
   if (isTaskCompleted(state, date, sourceId)) return state;
   const log = getDayLog(state, date);
   return {
     ...state,
-    dayLog: { ...state.dayLog, [date]: { ...log, completed: [...log.completed, sourceId] } }
+    dayLog: { ...state.dayLog, [date]: { ...log, completed: [...log.completed, sourceId] } },
+    projects: state.projects.map((project) => ({
+      ...project,
+      steps: project.steps.map((step) =>
+        step.id === sourceId && step.status === 'wait' ? { ...step, status: 'done' } : step
+      )
+    }))
   };
 }
 
@@ -103,10 +111,13 @@ export function extraCandidates(state, date, batch) {
   const slots = allSlots(state, date);
   const taken = new Set(batch.map((task) => task.sourceId));
   const log = getDayLog(state, date);
+  // Отложенные на этот день задачи остаются доступны для «Ещё» — они не
+  // выполнены и не пропущены, просто ушли из сегодняшней партии.
+  // Задачи, уже показанные в основной партии (даже выполненные), не
+  // становятся кандидатами второй партии.
   const excluded = new Set([
     ...(log.completed ?? []),
     ...(log.skipped ?? []),
-    ...(log.deferred ?? []),
     ...taken
   ]);
   const allowed = [];

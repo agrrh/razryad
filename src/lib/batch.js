@@ -109,6 +109,10 @@ function orderedSlots(state, targetDate) {
 
 // Основная партия: слоты в порядке кругов/приоритета, без записей extra.
 // Исключает выполненные, пропущенные и отложенные на этот день задачи.
+// При наличии записей дня партия фиксируется frozen-списком дня: задачи,
+// не попавшие в первую генерацию дня, в видимую партию не подтягиваются —
+// они доступны только через «Ещё» (правило «Ещё только после полного
+// выполнения текущей партии»).
 export function pickBatch(state, targetDate) {
   const budget = state.dailyBudget ?? 12;
   const log = getDayLog(state, targetDate);
@@ -117,6 +121,7 @@ export function pickBatch(state, targetDate) {
     ...(log.skipped ?? []),
     ...(log.deferred ?? [])
   ]);
+  const frozen = hasDayRecords(log) ? new Set(frozenDayBatch(state, targetDate)) : null;
 
   const picked = [];
   const used = new Set();
@@ -127,13 +132,14 @@ export function pickBatch(state, targetDate) {
     const sourceId = slotSourceId(slot);
     if (used.has(sourceId)) continue;
     if (excludedIds.has(sourceId)) continue;
+    if (frozen !== null && !frozen.has(sourceId)) continue;
     if (total + weight > budget) continue;
     used.add(sourceId);
     total += weight;
     picked.push(slot);
   }
 
-  if (picked.length === 0) {
+  if (picked.length === 0 && frozen === null) {
     const candidates = orderedSlots(state, targetDate).filter(
       (slot) => slotWeight(slot) !== null && !excludedIds.has(slotSourceId(slot))
     );
@@ -142,6 +148,16 @@ export function pickBatch(state, targetDate) {
   }
 
   return picked.map((slot, index) => ({ ...toTask(slot, index), extra: false }));
+}
+
+// Есть ли записи дня (выполнено/пропущено/отложено/добавлено).
+function hasDayRecords(log) {
+  return (
+    (log.completed ?? []).length > 0 ||
+    (log.skipped ?? []).length > 0 ||
+    (log.deferred ?? []).length > 0 ||
+    (log.extra ?? []).length > 0
+  );
 }
 
 // Задача для отображения в второй партии «Ещё»: слот, не попавший в основную
@@ -201,24 +217,30 @@ export function dayProgress(state, date, batch, budget) {
   };
 }
 
-// Партия дня выполнена полностью: все задачи, сгенерированные днём
-// (без второй партии «Ещё»), выполнены, пропущены или отложены.
-// Правило «Ещё только после полного выполнения партии».
+// Партия дня выполнена полностью. Правило «Ещё только после полного
+// выполнения партии»: партия дня фиксируется при первой генерации (список
+// sourceId задач, помещающихся в бюджет). «Ещё» становится доступным, когда
+// каждая задача фиксированной партии закрыта записями дня
+// (выполнена/пропущена/отложена). Перегенерация остатка не подтягивает
+// новые задачи в правило.
 export function isDayBatchCompleted(state, date) {
-  // Базовая партия строится на состоянии дня без записей completed/skipped/deferred:
-  // эти записи уже исключают задачи из генерации, а для правила нужно знать,
-  // какие задачи вообще были в партии этого дня.
   const log = getDayLog(state, date);
-  const basicState = {
+  const frozen = frozenDayBatch(state, date);
+  if (frozen.length === 0) return false;
+  return frozen.every(
+    (sourceId) =>
+      (log.completed ?? []).includes(sourceId) ||
+      (log.skipped ?? []).includes(sourceId) ||
+      (log.deferred ?? []).includes(sourceId)
+  );
+}
+
+// Фиксированная партия дня: список sourceId задач первой генерации дня
+// (генерация по пустым записям дня). Именно она не меняется в течение дня.
+export function frozenDayBatch(state, date) {
+  const frozenState = {
     ...state,
     dayLog: { ...state.dayLog, [date]: { completed: [], skipped: [], deferred: [], extra: [] } }
   };
-  const basic = pickBatch(basicState, date);
-  if (basic.length === 0) return false;
-  return basic.every(
-    (task) =>
-      (log.completed ?? []).includes(task.sourceId) ||
-      (log.skipped ?? []).includes(task.sourceId) ||
-      (log.deferred ?? []).includes(task.sourceId)
-  );
+  return pickBatch(frozenState, date).map((task) => task.sourceId);
 }

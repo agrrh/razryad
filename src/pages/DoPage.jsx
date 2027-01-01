@@ -21,9 +21,12 @@ export default function DoPage() {
   const today = todayString();
   const batch = generateBatch(state, today);
   const basic = baseTasks(batch);
+  const extras = batch.filter((task) => task.extra);
   const progress = dayProgress(state, today, basic, state.dailyBudget);
-  // Правило «Ещё»: партия выполнена полностью, когда все задачи,
-  // сгенерированные днём (без второй партии), выполнены, пропущены или отложены.
+  // Правило «Ещё»: вся партия, сгенерированная днём, выполнена полностью.
+  // Сверка идёт с замороженной генерацией дня, поэтому очистка видимой
+  // партии после выполнения не скрывает доступность «Ещё», а перегенерация
+  // не подтягивает новые задачи в проверку.
   const fullyCompleted = isDayBatchCompleted(state, today);
   const { dayCap } = moreLimit(state.dailyBudget);
   const dayWeight = batchWeight(batch);
@@ -53,6 +56,9 @@ export default function DoPage() {
   }
 
   const emptyDay = batch.length === 0;
+  // Партия может быть пуста, потому что всё выполнено: в этом случае
+  // показываем «Ещё», а не пустой день.
+  const showEmptyDay = emptyDay && !fullyCompleted;
 
   return (
     <section className="page" aria-label="Делать">
@@ -60,7 +66,7 @@ export default function DoPage() {
       <p className="day-summary" aria-label="Прогресс выполнения">
         {`Выполнено ${progress.doneWeight} / ${progress.budget} · вес партии ${progress.totalWeight} · задач ${progress.taskCount}`}
       </p>
-      {emptyDay ? (
+      {showEmptyDay ? (
         <div className="empty-day" role="status">
           <p className="placeholder">
             Сегодня генерировать нечего: шаблоны не назначены, шагов «ожидает» нет.
@@ -71,15 +77,29 @@ export default function DoPage() {
         </div>
       ) : (
         <>
-          <DoTaskList
-            tasks={basic}
-            date={today}
-            state={state}
-            onDone={handleDone}
-            onDefer={handleDefer}
-            onSkip={handleSkip}
-            emptyText=""
-          />
+          {basic.length > 0 && (
+            <DoTaskList
+              tasks={basic}
+              date={today}
+              state={state}
+              onDone={handleDone}
+              onDefer={handleDefer}
+              onSkip={handleSkip}
+              emptyText=""
+            />
+          )}
+          {extras.length > 0 && (
+            <DoTaskList
+              tasks={extras}
+              date={today}
+              state={state}
+              onDone={handleDone}
+              onDefer={handleDefer}
+              onSkip={handleSkip}
+              emptyText=""
+              listLabel="Задачи второй партии"
+            />
+          )}
           {fullyCompleted && !showExtra && (
             <button type="button" className="button button-secondary" onClick={handleMore}>
               Ещё
@@ -106,7 +126,7 @@ export default function DoPage() {
                         <button
                           type="button"
                           className="button"
-                          aria-label={`Добавить «${task.title}» в сегодняшнюю партию`}
+                          aria-label={`Добавить «${task.title}»`}
                           onClick={() => handleAddExtra(task)}
                         >
                           Добавить

@@ -3,6 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import DoPage from './DoPage.jsx';
+import { generateBatch, addDays } from '../lib/batch.js';
+import { todayString } from '../lib/recurrence.js';
 import App from '../App.jsx';
 import { STORAGE_KEY } from '../lib/storage.js';
 
@@ -236,11 +238,68 @@ describe('DoPage: выполнение «Делать»', () => {
     });
     renderPage();
     expect(screen.queryByRole('button', { name: 'Ещё' })).toBeNull();
+    // Регрессия (major 3): партия дня фиксируется при первой генерации,
+    // поэтому «Ещё» появляется только после полного выполнения зафиксированной
+    // партии дня, а не раньше.
     await user.click(screen.getByRole('button', { name: 'Выполнить «Лёгкая»' }));
     expect(screen.getByRole('button', { name: 'Ещё' })).toBeTruthy();
+  });
+
+  it('регрессия 1: выполненный шаг проекта уходит в done и не возвращается завтра', async () => {
+    const user = userEvent.setup();
+    seed(user, {
+      projects: [
+        {
+          id: 'pr1',
+          title: 'Проект',
+          steps: [{ id: 's1', title: 'Шаг 1', complexity: 1, volume: 1, status: 'wait' }]
+        }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Выполнить «Шаг 1»' }));
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    expect(stored.projects[0].steps[0].status).toBe('done');
+    // Завтра шаг не появляется в партии: статус «сделан» исключает его из генерации.
+    const today = todayString();
+    const tomorrow = generateBatch(stored, addDays(today, 1));
+    expect(tomorrow.map((t) => t.sourceId)).not.toContain('s1');
+  });
+
+  it('регрессия 2: добавленная через «Ещё» задача отображается с действиями', async () => {
+    const user = userEvent.setup();
+    // Бюджет 2: в первую партию попадает «Лёгкая» (1) и «Средняя» (1);
+    // «Дополнительная» (1) — кандидат второй партии.
+    seed(user, {
+      dailyBudget: 2,
+      pillars: [
+        {
+          id: 'p1',
+          title: 'Столп',
+          templates: [
+            { id: 't1', title: 'Лёгкая', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' },
+            { id: 't2', title: 'Средняя', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' },
+            { id: 't3', title: 'Дополнительная', complexity: 1, volume: 1, recurrence: { type: 'daily' }, createdDate: '2026-01-01' }
+          ]
+        }
+      ]
+    });
+    renderPage();
+    await user.click(screen.getByRole('button', { name: 'Выполнить «Лёгкая»' }));
+    await user.click(screen.getByRole('button', { name: 'Выполнить «Средняя»' }));
     await user.click(screen.getByRole('button', { name: 'Ещё' }));
-    expect(screen.getByLabelText('Вторая партия')).toBeTruthy();
-    expect(screen.getByText('Вторая')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Добавить «Дополнительная»' }));
+    // Добавленная задача видна как задача второй партии с действиями.
+    const extras = screen.getByLabelText('Задачи второй партии');
+    expect(within(extras).getByText('Дополнительная')).toBeTruthy();
+    expect(within(extras).getByRole('button', { name: 'Выполнить «Дополнительная»' })).toBeTruthy();
+    expect(within(extras).getByRole('button', { name: 'Отложить «Дополнительная» на завтра' })).toBeTruthy();
+    expect(within(extras).getByRole('button', { name: 'Пропустить «Дополнительная»' })).toBeTruthy();
+    // Действие выполняется: запись дня обновляется.
+    await user.click(within(extras).getByRole('button', { name: 'Выполнить «Дополнительная»' }));
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    const date = Object.keys(stored.dayLog)[0];
+    expect(stored.dayLog[date].completed).toContain('t3');
   });
 
   it('пустой день: явное состояние с переходом в «Думать»', async () => {
