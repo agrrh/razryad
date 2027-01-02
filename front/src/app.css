@@ -1,0 +1,12 @@
+/* Небольшие глобальные стили поверх bulma */
+
+/* bulma не стилизует kbd, а мы используем его для подсказок хоткеев */
+kbd {
+	background-color: var(--bulma-scheme-main-bis);
+	border: 1px solid var(--bulma-border);
+	border-radius: 4px;
+	color: var(--bulma-text);
+	font-family: var(--bulma-family-code, monospace);
+	font-size: 0.85em;
+	padding: 0.15em 0.45em;
+}
