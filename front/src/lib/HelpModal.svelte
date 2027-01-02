@@ -1,4 +1,9 @@
 <script lang="ts">
+	import { renderHelp } from './help';
+	import helpMarkdown from './help.md?raw';
+
+	const helpHtml = renderHelp(helpMarkdown);
+
 	let { onclose }: { onclose: () => void } = $props();
 
 	let closeButton: HTMLButtonElement | undefined = $state();
@@ -35,27 +40,14 @@
 			<div class="card-content">
 				<h2 id="help-title" class="title is-4">Помощь</h2>
 
-				<p>
-					<strong>Разряд</strong> — PWA для методики «Делать / Думать». Два режима:
-				</p>
-				<ul>
-					<li>
-						<strong>Думать</strong> (<code>/plan</code>) — планирование: столпы и проекты с шагами.
-					</li>
-					<li>
-						<strong>Делать</strong> (<code>/act</code>) — выполнение: задачи дня с дневным лимитом
-						по весу (weight).
-					</li>
-				</ul>
-
-				<p>Данные хранятся локально в браузере (localStorage): без аккаунта и сервера.</p>
-
-				<p>
-					Горячие клавиши:<br />
-					<kbd>W</kbd> или <kbd>Ц</kbd> — переключение режимов «Думать» ↔ «Делать»<br />
-					<kbd>?</kbd> или <kbd>,</kbd> — показать / скрыть эту помощь<br />
-					<kbd>Esc</kbd> — закрыть это окно
-				</p>
+				<!-- Контент доверенный: help.md — константа репозитория, попадающая в бандл
+				     на этапе сборки; не ввод пользователя и не рантайм-данные -->
+				<!-- .content от bulma: minireset гасит list-style у ul/ol,
+				     поэтому списки из markdown обёрнуты в .content ради маркеров -->
+				<div class="content">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					{@html helpHtml}
+				</div>
 			</div>
 		</div>
 	</div>
